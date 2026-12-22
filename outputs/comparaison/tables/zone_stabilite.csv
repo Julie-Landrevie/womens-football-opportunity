@@ -1,0 +1,9 @@
+indicateur,version,n,rho
+pressures,p90,766,0.72
+pressures,poss,766,0.68
+pressures,part,766,0.73
+pressures,zone,766,0.67
+ball_wins,p90,766,0.59
+ball_wins,poss,766,0.64
+ball_wins,part,766,0.58
+ball_wins,zone,766,0.65

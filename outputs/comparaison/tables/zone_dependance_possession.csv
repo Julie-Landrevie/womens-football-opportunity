@@ -1,0 +1,9 @@
+indicateur,version,n,corr_possession,ic95_bas,ic95_haut
+pressures,p90,768,-0.33,-0.4,-0.27
+pressures,poss,768,0.3,0.23,0.37
+pressures,part,768,-0.03,-0.11,0.04
+pressures,zone,768,0.37,0.31,0.43
+ball_wins,p90,768,0.09,0.02,0.16
+ball_wins,poss,768,0.59,0.54,0.64
+ball_wins,part,768,-0.01,-0.08,0.06
+ball_wins,zone,768,0.6,0.55,0.64

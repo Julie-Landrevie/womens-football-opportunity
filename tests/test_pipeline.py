@@ -219,3 +219,57 @@ def test_standardised_ratio():
     arr[0, 0, :, k] = [20, 10, 10]
     T = arr.sum(axis=0)
     assert ss.std_ratio(T, "pressures") == pytest.approx(ss.crude_ratio(T, "pressures"))
+
+
+def _on(pid, position):
+    return {"player": {"id": pid}, "position": {"name": position}}
+
+
+def test_scan_match_presence_and_zones():
+    """Actions, occasions et total d'équipe ne comptent que pendant la présence ; terrain retourné."""
+    import defensive_share as ds
+    P = "Pressure"
+    events = [
+        ev(0, "Starting XI", 1, "00:00:00.000", HOME, 1, HOME,
+           tactics={"lineup": [_on(11, "Left Back"), _on(13, "Center Forward")]}),
+        ev(1, "Starting XI", 1, "00:00:00.000", AWAY, 1, HOME, tactics={"lineup": [_on(21, "Center Back")]}),
+        # passe adverse depuis (10, 10) : zone (110, 70) vue par l'équipe qui défend
+        ev(2, "Pass", 1, "00:01:00.000", AWAY, 2, AWAY, player=21, location=[10, 10], **{"pass": {}}),
+        ev(3, "Pass", 1, "00:01:30.000", AWAY, 2, AWAY, player=21, location=[10, 10],
+           **{"pass": {"type": {"name": "Corner"}}}),                                  # coup de pied arrêté : exclu
+        ev(4, P, 1, "00:02:00.000", HOME, 2, AWAY, player=13, location=[110, 70]),
+        ev(5, "Substitution", 1, "00:10:00.000", HOME, 2, AWAY, player=11, substitution={"replacement": {"id": 12}}),
+        ev(6, P, 1, "00:11:00.000", HOME, 2, AWAY, player=13, location=[50, 40]),
+        ev(7, "Foul Committed", 1, "00:12:00.000", HOME, 2, AWAY, player=13,
+           foul_committed={"card": {"name": "Red Card"}}),
+        ev(8, "Carry", 1, "00:13:00.000", AWAY, 2, AWAY, player=21, location=[10, 10], carry={}),
+    ]
+    actions, expo, team_on = ds.scan_match(events)
+    z = ds.zone(110, 70)
+    assert actions[(HOME, 13, "Center Forward", z, "high")] == 1
+    assert sum(v for k, v in actions.items() if k[1] == 13 and k[4] == "pressures") == 2
+    assert team_on[(HOME, 11, "pressures")] == 1 and team_on[(HOME, 12, "pressures")] == 1
+    assert team_on[(HOME, 13, "pressures")] == 2
+    assert expo[(HOME, 11, "Left Back", z)] == 1            # la passe, pas le corner, ni la conduite après sa sortie
+    assert expo[(HOME, 12, "Left Back", z)] == 1            # l'entrante prend le poste
+    assert expo[(HOME, 13, "Center Forward", z)] == 1       # rien après le carton rouge
+
+
+def test_fold_left_right():
+    import defensive_share as ds
+    assert ds.fold("Left Back", ds.zone(30, 5)) == ("Right Back", ds.zone(30, 75))
+    assert ds.fold("Right Back", ds.zone(30, 75)) == ("Right Back", ds.zone(30, 75))
+
+
+def test_expected_excludes_own_team():
+    """Le taux attendu vient des autres équipes : 10 % chez elles, l'équipe 1 presse deux fois plus."""
+    import defensive_share as ds
+    a, x = [], []
+    for team, n in ((1, 20000), (2, 10000), (3, 10000)):
+        x.append(("wsl", team, team * 10, "Center Forward", 7, 100000))
+        a.append(("wsl", team, team * 10, "Center Forward", 7, "pressures", n))
+        a.append(("wsl", team, team * 10, "Center Forward", 7, "ball_wins", 100))
+    base = ["league", "team_id", "player_id", "position", "zone"]
+    out = ds.expected(pd.DataFrame(a, columns=base + ["kind", "n"]), pd.DataFrame(x, columns=base + ["n"])).set_index("team_id")
+    assert out.loc[1, "pressures_zone"] == pytest.approx(2.0)
+    assert out.loc[2, "pressures_zone"] == pytest.approx(10000 / 15000)

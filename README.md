@@ -16,6 +16,7 @@ python src/build_indicators.py all data_raw data/processed       # étape 2
 python src/analyze_rankings.py all data/processed outputs data_raw   # étape 3 (≈ 1 min par ligue)
 python src/compare_leagues.py data/processed outputs data_raw        # étape 4
 python src/score_state.py data/processed outputs data_raw            # état du score (≈ 35 s)
+python src/defensive_share.py data/processed outputs data_raw      # part de l'équipe et zones (≈ 30 s)
 python -m pytest tests
 streamlit run streamlit_app.py
 ```
@@ -109,15 +110,31 @@ Résumé : [`outputs/comparaison/resultats_etape4.md`](outputs/comparaison/resul
 
 Conclusion : ni la possession (étape 4) ni l'état du score n'expliquent l'effet « entrer en jeu ». Restent la fraîcheur et les consignes, que les données d'événements ne mesurent pas.
 
+## Qui presse ? Part de l'équipe et occasions de défendre par zone
+
+`src/defensive_share.py`. Résultats dans `outputs/comparaison/pressing_role_zone.md` et `outputs/comparaison/tables/` (`part_pressing_equipes.csv`, `zone_*.csv`) ; une ligne par joueuse dans `data/processed/player_defensive_share_all_2324.csv`. 768 joueuses de champ, au moins 5 matchs de 60 min.
+
+- **Part de l'équipe** : actions de la joueuse ÷ actions de son équipe pendant qu'elle est sur le terrain. Pressions hautes = dans le tiers offensif (x ≥ 80).
+- **Occasion de zone** : 30 zones ; actions adverses jouées pendant sa présence × taux moyen de son poste dans la zone (quatre ligues, sans son équipe, gauche et droite réunies). Indice = observé ÷ attendu. Version simplifiée de l'idée de *Defensive Responsibility* (Hudl StatsBomb, 2026) ; ce n'est pas leur modèle, qui n'est pas dans les données ouvertes.
+
+1. **Le pressing haut n'est pas confié aux mêmes joueuses partout** : ailières et attaquantes en font de 41 à 69 % selon l'équipe (médiane 56 %), en partie à cause du système de jeu.
+2. **Aucune version n'est neutre.** Lien entre le percentile en pressions et la possession de l'équipe : par 90 −0,33 [IC 95 % −0,40 ; −0,27], par possession adverse +0,30 [0,23 ; 0,37], occasion de zone +0,37 [0,31 ; 0,43]. Seule la part de l'équipe s'en détache (−0,03 [−0,11 ; 0,04]), par construction puisqu'elle est relative à l'équipe.
+3. **Tenir compte de la zone change peu par rapport au par possession** : corrélation de rang 0,90 en pressions, 0,95 en ballons gagnés ; 12 % et 4 % des joueuses bougent d'au moins 20 points. Les équipes qui ont le ballon pressent davantage chaque action adverse, y compris à zone égale : effet du collectif, pas seulement de l'occasion.
+4. **Les milieux** : l'idée qu'elles seraient moins bien classées en pressions hautes quand l'attaque fait le pressing n'est pas établie ici (r = −0,23 [−0,50 ; 0,04], 50 équipes). 17 % des 211 milieux bougent quand même d'au moins 20 points entre le par 90 et la part de l'équipe.
+5. **Stabilité proche** entre deux moitiés de matchs : 0,67 à 0,73 en pressions, 0,58 à 0,65 en ballons gagnés.
+
+En pratique : la part de l'équipe pour décrire un rôle, le par possession ou la zone pour l'activité face au ballon adverse, en citant la possession de l'équipe à côté.
+
 ## Application
 
 `streamlit_app.py` (thème dans `.streamlit/config.toml`, charte : fond crème, vert d'eau, DM Serif Display et Lato).
 - **Classements** : choisir le championnat (ou les quatre), le poste, l'indicateur, deux versions et le seuil ; nuage « percentile avant / après », joueuses qui gagnent et perdent le plus de places, classement complet.
 - **Fiche joueuse** : percentiles des cinq indicateurs dans les deux versions.
 - **Entrer en jeu** : le test « même fenêtre », par championnat, puis par état du score.
+- **Qui presse ?** : part du pressing haut par ligne et par équipe, quatre façons de compter, percentiles par joueuse.
 - **Méthode et limites**.
 
-Déploiement sur Streamlit Community Cloud : fichier principal `streamlit_app.py`, dépendances dans `requirements.txt`. L'application ne lit que `data/processed/player_season_versions_all_2324.csv` et `outputs/comparaison/tables/` (versionnés) : aucun téléchargement nécessaire.
+Déploiement sur Streamlit Community Cloud : fichier principal `streamlit_app.py`, dépendances dans `requirements.txt`. L'application ne lit que `data/processed/player_season_versions_all_2324.csv`, `data/processed/player_defensive_share_all_2324.csv` et `outputs/comparaison/tables/` (versionnés) : aucun téléchargement nécessaire.
 
 ## Tests
 
@@ -125,12 +142,13 @@ Déploiement sur Streamlit Community Cloud : fichier principal `streamlit_app.py
 python -m pytest tests
 ```
 
-14 tests sur données synthétiques (aucun téléchargement) : conversions d'horloge, temps de jeu à partir des événements (remplacement, expulsion), possession pendant la présence, événements administratifs exclus, actions progressives, règles des indicateurs (penalty exclu, xA, coups de pied arrêtés, récupérations ratées), facteur adversaire sans l'équipe de la joueuse, percentiles au sein du poste, corrélation de rang, choix des ligues, découpage en phases, état du score (découpage aux buts, but compté dans l'état d'avant), standardisation sur l'état du score, lancement de l'application.
+17 tests sur données synthétiques (aucun téléchargement) : conversions d'horloge, temps de jeu à partir des événements (remplacement, expulsion), possession pendant la présence, événements administratifs exclus, actions progressives, règles des indicateurs (penalty exclu, xA, coups de pied arrêtés, récupérations ratées), facteur adversaire sans l'équipe de la joueuse, percentiles au sein du poste, corrélation de rang, choix des ligues, découpage en phases, état du score (découpage aux buts, but compté dans l'état d'avant), standardisation sur l'état du score, présence et zones pour la part de l'équipe, symétrie gauche-droite, attendu calculé sans l'équipe, lancement de l'application.
 
 ## Limites
 - Données d'événements, pas de tracking : les opportunités sans ballon (appels, courses) et l'intensité physique ne sont pas mesurées.
 - Une saison par ligue : petits échantillons pour les joueuses peu utilisées.
 - Les ajustements sont des modèles : ils réduisent un biais, ils ne mesurent pas une « vraie » valeur.
+- Occasion de zone : le poste est connu, pas le placement réel ; une action adverse dans une zone compte pour toutes les joueuses présentes, au taux de leur poste.
 - L'effet « entrer en jeu » est mesuré, pas expliqué : la possession et l'état du score sont écartés, restent la fraîcheur et les consignes, que les données d'événements ne mesurent pas.
 
 Data: StatsBomb.

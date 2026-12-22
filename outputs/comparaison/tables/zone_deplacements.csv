@@ -1,0 +1,13 @@
+indicateur,de,vers,n,spearman,part_bougent_20pts
+pressures,p90,poss,768,0.74,0.34
+pressures,p90,part,768,0.87,0.167
+pressures,p90,zone,768,0.6,0.41
+pressures,poss,part,768,0.87,0.171
+pressures,poss,zone,768,0.9,0.117
+pressures,part,zone,768,0.74,0.275
+ball_wins,p90,poss,768,0.81,0.255
+ball_wins,p90,part,768,0.94,0.056
+ball_wins,p90,zone,768,0.74,0.318
+ball_wins,poss,part,768,0.7,0.355
+ball_wins,poss,zone,768,0.95,0.035
+ball_wins,part,zone,768,0.63,0.408

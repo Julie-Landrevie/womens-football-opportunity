@@ -56,6 +56,11 @@ def load_players() -> pd.DataFrame:
 
 
 @st.cache_data
+def load_shares() -> pd.DataFrame:
+    return pd.read_csv(ROOT / "data/processed/player_defensive_share_all_2324.csv")
+
+
+@st.cache_data
 def load_table(name: str) -> pd.DataFrame:
     return pd.read_csv(ROOT / "outputs/comparaison/tables" / f"{name}.csv")
 
@@ -94,9 +99,9 @@ header(t("Comparer à opportunités égales", "Comparing on equal opportunities"
          "Does a player’s ranking change once her opportunities are taken into account: playing time, team "
          "possession, opponents? Women’s football, four 2023/24 leagues, StatsBomb data."))
 
-tab_rank, tab_player, tab_sub, tab_method = st.tabs(
+tab_rank, tab_player, tab_sub, tab_press, tab_method = st.tabs(
     [t("Classements", "Rankings"), t("Fiche joueuse", "Player card"), t("Entrer en jeu", "Coming off the bench"),
-     t("Méthode et limites", "Method and limits")])
+     t("Qui presse ?", "Who presses?"), t("Méthode et limites", "Method and limits")])
 
 sel = players[(players.position_group != "GK") & players[thr]]
 if league != ALL:
@@ -308,6 +313,87 @@ with tab_sub:
         "least flag it. **What it does not say**: why (freshness, staff instructions). Neither the team’s share "
         "of possession nor the game state explains it: they are the same in both cases."))
 
+# ------------------------------------------------------------------------- qui presse ?
+with tab_press:
+    prof = load_table("part_pressing_equipes")
+    codes = dict(players[["league", "league_name"]].drop_duplicates().itertuples(index=False))
+    prof["league_name"] = prof.league.map(codes)
+    pv = prof if league == ALL else prof[prof.league_name == league]
+    st.markdown(f"### {t('Le pressing haut n’est pas confié aux mêmes joueuses partout', 'High pressing is not given to the same players everywhere')}")
+    lo_t, hi_t = pv.loc[pv.attaque.idxmin()], pv.loc[pv.attaque.idxmax()]
+    st.markdown(t(
+        f"Part des pressions dans le tiers offensif qui revient aux ailières et aux attaquantes : de "
+        f"{fr_num(lo_t.attaque, 0)}\u00a0% ({lo_t.team}) à {fr_num(hi_t.attaque, 0)}\u00a0% ({hi_t.team}). Le système de jeu compte : "
+        "sans ailières, ce sont les latérales et les milieux qui montent.",
+        f"Share of final-third pressures made by wingers and forwards: from {lo_t.attaque:.0f}% ({lo_t.team}) to "
+        f"{hi_t.attaque:.0f}% ({hi_t.team}). The formation matters: without wingers, full-backs and midfielders step up."))
+    lines = {"attaque": t("Ailières et attaquantes", "Wingers and forwards"), "milieu": t("Milieux", "Midfielders"),
+             "defense": t("Défense", "Defence")}
+    long = pv.melt(id_vars=["team", "league_name"], value_vars=list(lines), var_name="k", value_name="part")
+    long["ligne"], long["rang"] = long.k.map(lines), long.k.map({k: i for i, k in enumerate(lines)})
+    stack = alt.Chart(long).mark_bar(height=13).encode(
+        y=alt.Y("team:N", sort=list(pv.sort_values("attaque", ascending=False).team), title=None,
+                axis=alt.Axis(labelLimit=220, labelOverlap=False)),
+        x=alt.X("part:Q", stack="zero", scale=alt.Scale(domain=[0, 100], nice=False),
+                title=t("Part des pressions hautes de l’équipe (%)", "Share of the team’s high pressures (%)")),
+        color=alt.Color("ligne:N", sort=list(lines.values()),
+                        scale=alt.Scale(domain=list(lines.values()), range=[C["teal"], C["compare"], C["muted"]]),
+                        legend=alt.Legend(orient="top", title=None)),
+        order="rang:Q",
+        tooltip=[alt.Tooltip("team:N", title=t("Équipe", "Team")), alt.Tooltip("ligne:N", title=t("Ligne", "Line")),
+                 alt.Tooltip("part:Q", title="%", format=".0f")])
+    st.altair_chart(altair_style(stack.properties(height=20 * len(pv) + 60)), width="stretch", theme="streamlit")
+
+    st.markdown(f"### {t('Quatre façons de compter la même action', 'Four ways to count the same action')}")
+    st.markdown(t(
+        "Une joueuse d’une équipe dominante a moins de ballons adverses à presser. Le **par 90** la pénalise. Le **par "
+        "possession adverse** l’avantage. La **part de l’équipe** (ses pressions ÷ celles de son équipe pendant qu’elle joue) "
+        "ne dépend plus de la domination, par construction : elle dit qui presse dans l’équipe, pas si l’équipe presse "
+        "beaucoup. L’**occasion de zone** compare ses actions à celles d’une joueuse moyenne de son poste face aux mêmes "
+        "ballons adverses, zone par zone : 1,20 = 20 % de plus.",
+        "A player in a dominant team has fewer opponent actions to press. **Per 90** penalises her. **Per opponent "
+        "possession** favours her. The **team share** (her pressures ÷ her team’s while she is on the pitch) no longer "
+        "depends on dominance, by construction: it says who presses within the team, not whether the team presses a lot. "
+        "The **zone opportunity** compares her actions with those of an average player in her position facing the same "
+        "opponent actions, zone by zone: 1.20 = 20% more."))
+    k_pr = st.radio(t("Indicateur", "Indicator"), ["pressures", "ball_wins"], format_func=lambda k: L(INDICATORS, k),
+                    horizontal=True, key="k_press")
+    dep = load_table("zone_dependance_possession")
+    vnames = {"p90": t("Par 90", "Per 90"), "poss": t("Par possession adverse", "Per opponent possession"),
+              "part": t("Part de l’équipe", "Team share"), "zone": t("Par occasion de zone", "Per zone opportunity")}
+    d3 = dep[dep.indicateur == k_pr].copy()
+    d3["ver"] = d3.version.map(vnames)
+    base3 = alt.Chart(d3).encode(y=alt.Y("ver:N", sort=list(vnames.values()), title=None, axis=alt.Axis(labelLimit=220)))
+    rule3 = base3.mark_rule(color=C["compare"], strokeWidth=3).encode(
+        x=alt.X("ic95_bas:Q", scale=alt.Scale(domain=[-0.7, 0.7]),
+                title=t("Corrélation avec la possession de l’équipe", "Correlation with team possession")), x2="ic95_haut:Q")
+    dots3 = base3.mark_circle(size=160).encode(
+        x="corr_possession:Q",
+        color=alt.condition(alt.datum.version == "part", alt.value(C["rust"]), alt.value(C["teal"])),
+        tooltip=[alt.Tooltip("ver:N", title="Version"), alt.Tooltip("corr_possession:Q", title=t("Corrélation", "Correlation")),
+                 alt.Tooltip("ic95_bas:Q", title=t("IC bas", "CI low")), alt.Tooltip("ic95_haut:Q", title=t("IC haut", "CI high"))])
+    zero = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color=C["muted"], strokeDash=[4, 4]).encode(x="x:Q")
+    st.altair_chart(altair_style((zero + rule3 + dots3).properties(height=210)), width="stretch", theme="streamlit")
+    st.caption(t("Quatre championnats, joueuses à au moins 5 matchs de 60 min. À gauche de zéro, la version défavorise les "
+                 "joueuses des équipes dominantes ; à droite, elle les favorise. Trait : intervalle de confiance à 95 %.",
+                 "Four leagues, players with at least 5 matches of 60 min. Left of zero, the version works against players in "
+                 "dominant teams; right of zero, in their favour. Line: 95% confidence interval."))
+
+    ds = load_shares()
+    ds = ds[ds[thr] & (ds.position_group != "GK")]
+    if league != ALL:
+        ds = ds[ds.league_name == league]
+    ds = percentiles(ds, [f"{k_pr}_{v}" for v in vnames])
+    ds = ds[ds.position_group == pos].sort_values(f"pct_{k_pr}_part", ascending=False)
+    st.markdown(f"**{L(POSITIONS, pos)} ({len(ds)}){t(' : percentiles selon la façon de compter', ': percentiles by way of counting')}**")
+    heads = {"p90": t("Par 90", "Per 90"), "poss": t("Possession", "Possession"), "part": t("Part équipe", "Team share"),
+             "zone": "Zone"}
+    cols_p = {"player": t("Joueuse", "Player"), "team": t("Équipe", "Team"),
+              **{f"pct_{k_pr}_{v}": n for v, n in heads.items()}, "minutes": "Minutes",
+              "league_name": t("Championnat", "League")}
+    st.dataframe(ds[list(cols_p)].rename(columns=cols_p).style.format({n: "{:.0f}" for n in ["Minutes", *heads.values()]}),
+                 hide_index=True, width="stretch")
+
 # -------------------------------------------------------------------- méthode et limites
 with tab_method:
     st.markdown(t("""
@@ -331,12 +417,21 @@ Serie A Women (130). Joueuses de champ seulement ; gardiennes exclues.
   données d’événements.
 - **Ajusté adversaire** : par 90, divisé par le niveau moyen des adversaires affrontés.
 
+### Onglet « Qui presse ? »
+- **Part de l’équipe** : actions de la joueuse ÷ actions de son équipe pendant qu’elle est sur le terrain.
+- **Occasion de zone** : terrain découpé en 30 zones ; dans chacune, actions adverses jouées pendant sa présence × taux
+  moyen de son poste dans cette zone (sans son équipe). On divise ce qu’elle a fait par ce total attendu. Version simplifiée
+  de l’idée de *Defensive Responsibility* de **Hudl StatsBomb** (2026), sans leur modèle : le placement réel des joueuses
+  n’est pas connu, seulement leur poste.
+
 ### Ce qu’on retient
 - La normalisation par possession reclasse environ **un tiers des joueuses** en pressions, dans les quatre championnats,
   en fonction de la domination de leur équipe ; presque rien en offensif.
 - L’ajustement à l’adversaire ne déplace presque personne, même en Serie A où le calendrier est déséquilibré (poules).
 - Une remplaçante presse **un tiers de plus** par minute que la même joueuse titulaire, sur la même fenêtre de match,
   et l’état du score ne l’explique pas (×1,33 aussi à état du score égal).
+- Aucune version n’est neutre : le par 90 défavorise les joueuses des équipes dominantes en pressions, le par possession et
+  l’occasion de zone les favorisent. Tenir compte de la zone ne corrige pas ce biais.
 
 ### Limites
 - Données d’événements : les courses sans ballon et l’intensité physique ne sont pas mesurées (SkillCorner, lui,
@@ -368,12 +463,21 @@ Serie A Women (130). Outfield players only; goalkeepers excluded.
   here to event data.
 - **Opponent-adjusted**: per 90, divided by the average strength of the opponents faced.
 
+### “Who presses?” tab
+- **Team share**: the player’s actions ÷ her team’s actions while she is on the pitch.
+- **Zone opportunity**: the pitch is split into 30 zones; in each, opponent actions played while she is on × the average
+  rate of her position in that zone (her own team left out). What she did is divided by this expected total. A simplified
+  take on **Hudl StatsBomb**’s *Defensive Responsibility* idea (2026), without their model: players’ actual positions are
+  not known, only their role.
+
 ### Key takeaways
 - Possession normalisation reranks about **one player in three** in pressures, in all four leagues, according to how
   dominant her team is; almost nothing in attack.
 - Opponent adjustment barely moves anyone, even in Serie A with its unbalanced schedule (end-of-season pools).
 - A substitute presses **a third more** per minute than the same player as a starter, over the same match window,
   and the game state does not explain it (×1.33 at equal game state too).
+- No version is neutral: for pressures, per 90 works against players in dominant teams, per possession and zone opportunity
+  work in their favour. Accounting for the zone does not remove this bias.
 
 ### Limits
 - Event data: off-ball runs and physical intensity are not measured (SkillCorner works with tracking data).

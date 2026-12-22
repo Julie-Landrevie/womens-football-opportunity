@@ -1,0 +1,26 @@
+indicateur,comparaison,ratio,ic95_bas,ic95_haut
+npxg,brut (étape 4),1.47,1.13,1.88
+npxg,standardisé sur l'état du score,1.47,1.14,1.92
+npxg,équipe menée,1.15,0.77,1.75
+npxg,équipe à égalité,1.9,1.17,2.97
+npxg,équipe devant,1.56,1.08,2.3
+xa,brut (étape 4),1.48,1.09,2.0
+xa,standardisé sur l'état du score,1.48,1.08,2.03
+xa,équipe menée,1.31,0.76,2.2
+xa,équipe à égalité,1.27,0.68,2.35
+xa,équipe devant,1.67,1.12,2.47
+prog,brut (étape 4),1.24,1.1,1.4
+prog,standardisé sur l'état du score,1.24,1.09,1.4
+prog,équipe menée,1.27,1.04,1.55
+prog,équipe à égalité,1.27,1.03,1.53
+prog,équipe devant,1.21,1.01,1.45
+pressures,brut (étape 4),1.33,1.24,1.42
+pressures,standardisé sur l'état du score,1.33,1.25,1.42
+pressures,équipe menée,1.36,1.24,1.49
+pressures,équipe à égalité,1.21,1.05,1.39
+pressures,équipe devant,1.35,1.24,1.48
+ball_wins,brut (étape 4),1.09,1.01,1.17
+ball_wins,standardisé sur l'état du score,1.09,1.01,1.18
+ball_wins,équipe menée,0.96,0.86,1.07
+ball_wins,équipe à égalité,1.03,0.87,1.21
+ball_wins,équipe devant,1.25,1.12,1.4

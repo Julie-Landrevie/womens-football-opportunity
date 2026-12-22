@@ -1,0 +1,16 @@
+indicateur,etat,minutes,p90,rapport_a_egalite,ic95_bas,ic95_haut
+npxg,menee,16191,0.099,1.12,0.76,1.68
+npxg,egalite,8567,0.088,1.0,1.0,1.0
+npxg,devant,18152,0.117,1.32,0.83,2.13
+xa,menee,16191,0.054,0.71,0.43,1.24
+xa,egalite,8567,0.076,1.0,1.0,1.0
+xa,devant,18152,0.08,1.05,0.67,1.8
+prog,menee,16191,2.868,0.85,0.72,1.0
+prog,egalite,8567,3.362,1.0,1.0,1.0
+prog,devant,18152,3.456,1.03,0.86,1.22
+pressures,menee,16191,14.775,1.08,0.99,1.18
+pressures,egalite,8567,13.647,1.0,1.0,1.0
+pressures,devant,18152,12.817,0.94,0.85,1.04
+ball_wins,menee,16191,6.809,0.99,0.9,1.11
+ball_wins,egalite,8567,6.85,1.0,1.0,1.0
+ball_wins,devant,18152,6.143,0.9,0.79,1.02

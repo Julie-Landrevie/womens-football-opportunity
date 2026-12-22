@@ -252,15 +252,61 @@ with tab_sub:
                  "Dot: overall ratio; line: 95% confidence interval (bootstrap over players). Right of the dashed "
                  "line, the player produces more when coming on than when playing the full match. Single leagues "
                  "have 26 to 101 players: wider intervals."))
+
+    # --- état du score
+    st.markdown(f"### {t('Et l’état du score ?', 'What about the game state?')}")
+    shares = load_table("etat_du_score_temps").set_index("groupe")
+    es = load_table("etat_du_score_entree")
+    std = es[(es.indicateur == "pressures") & (es.comparaison == "standardisé sur l'état du score")].iloc[0]
+    sub_sh, sta_sh = shares.loc["entree_tardive"], shares.loc["titulaire_fenetre"]
+    st.markdown(t(
+        f"Une remplaçante entre-t-elle surtout quand son équipe est menée, ce qui la pousserait à presser ? Non : "
+        f"sur la fenêtre 65e → fin, les entrées tardives se jouent menées {fr_num(sub_sh.menee, 1)} % du temps, "
+        f"contre {fr_num(sta_sh.menee, 1)} % pour les mêmes joueuses quand elles jouent tout le match "
+        f"(à égalité {fr_num(sub_sh.egalite, 1)} % contre {fr_num(sta_sh.egalite, 1)} %, devant "
+        f"{fr_num(sub_sh.devant, 1)} % contre {fr_num(sta_sh.devant, 1)} %). À état du score égal, l’écart en "
+        f"pressions reste le même : ×{fr_num(std.ratio, 2)} (IC 95 % {fr_num(std.ic95_bas, 2)} à "
+        f"{fr_num(std.ic95_haut, 2)}).",
+        f"Does a substitute mostly come on when her team is trailing, which would push her to press? No: over the "
+        f"65th minute → end window, late substitutes play {sub_sh.menee:.1f}% of the time trailing, against "
+        f"{sta_sh.menee:.1f}% for the same players when they play the full match (level {sub_sh.egalite:.1f}% vs "
+        f"{sta_sh.egalite:.1f}%, ahead {sub_sh.devant:.1f}% vs {sta_sh.devant:.1f}%). At equal game state, the "
+        f"pressing gap stays the same: ×{std.ratio:.2f} (95% CI {std.ic95_bas:.2f} to {std.ic95_haut:.2f})."))
+    k_es = st.selectbox(t("Indicateur", "Indicator"), list(INDICATORS), format_func=lambda k: L(INDICATORS, k),
+                        index=list(INDICATORS).index("pressures"), key="k_score")
+    state_names = {"équipe menée": t("Équipe menée", "Trailing"), "équipe à égalité": t("À égalité", "Level"),
+                   "équipe devant": t("Équipe devant", "Ahead"),
+                   "standardisé sur l'état du score": t("Tous états, standardisé", "All states, standardised")}
+    d2 = es[(es.indicateur == k_es) & es.comparaison.isin(list(state_names))].copy()
+    d2["etat"] = d2.comparaison.map(state_names)
+    order2 = list(state_names.values())
+    base2 = alt.Chart(d2).encode(y=alt.Y("etat:N", sort=order2, title=None))
+    rule2 = base2.mark_rule(color=C["compare"], strokeWidth=3).encode(
+        x=alt.X("ic95_bas:Q", title=t("Ratio entrée tardive / titulaire (même fenêtre, même état du score)",
+                                       "Late substitute / starter ratio (same window, same game state)"),
+                scale=alt.Scale(zero=False, nice=False, domain=[min(0.6, d2.ic95_bas.min() - 0.05), d2.ic95_haut.max() + 0.05])),
+        x2="ic95_haut:Q")
+    dots2 = base2.mark_circle(size=160).encode(
+        x="ratio:Q",
+        color=alt.condition(alt.datum.etat == order2[-1], alt.value(C["rust"]), alt.value(C["teal"])),
+        tooltip=[alt.Tooltip("etat:N", title=t("État du score", "Game state")), alt.Tooltip("ratio:Q", title="Ratio"),
+                 alt.Tooltip("ic95_bas:Q", title=t("IC bas", "CI low")), alt.Tooltip("ic95_haut:Q", title=t("IC haut", "CI high"))])
+    st.altair_chart(altair_style((rule2 + dots2 + one).properties(height=210)), width="stretch", theme="streamlit")
+    st.caption(t("État du score vu par l’équipe de la joueuse, recalculé à chaque but (buts contre son camp compris). "
+                 "« Standardisé » : ce que la titulaire aurait produit avec la même répartition du temps entre les trois "
+                 "états que la remplaçante.",
+                 "Game state from the player’s team’s point of view, updated at every goal (own goals included). "
+                 "“Standardised”: what the starter would have produced with the same split of time across the three "
+                 "states as the substitute."))
     st.markdown(t(
         "**Ce que ça change** : le par 90 d’une remplaçante surestime ce qu’elle ferait sur un match entier, "
         "surtout pour le pressing. Pour comparer une remplaçante et une titulaire, regarder la même fenêtre de "
-        "match, ou au moins le signaler. **Ce que ça ne dit pas** : pourquoi (fraîcheur, consigne du staff, état "
-        "du score) ; la part de possession de l’équipe, elle, est la même dans les deux cas.",
+        "match, ou au moins le signaler. **Ce que ça ne dit pas** : pourquoi (fraîcheur, consigne du staff). Ni "
+        "la part de possession de l’équipe ni l’état du score ne l’expliquent : ils sont les mêmes dans les deux cas.",
         "**What it changes**: a substitute’s per-90 figure overstates what she would do over a full match, "
         "especially for pressing. To compare a substitute with a starter, look at the same match window, or at "
-        "least flag it. **What it does not say**: why (freshness, staff instructions, game state); the team’s "
-        "share of possession is the same in both cases."))
+        "least flag it. **What it does not say**: why (freshness, staff instructions). Neither the team’s share "
+        "of possession nor the game state explains it: they are the same in both cases."))
 
 # -------------------------------------------------------------------- méthode et limites
 with tab_method:
@@ -289,7 +335,8 @@ Serie A Women (130). Joueuses de champ seulement ; gardiennes exclues.
 - La normalisation par possession reclasse environ **un tiers des joueuses** en pressions, dans les quatre championnats,
   en fonction de la domination de leur équipe ; presque rien en offensif.
 - L’ajustement à l’adversaire ne déplace presque personne, même en Serie A où le calendrier est déséquilibré (poules).
-- Une remplaçante presse **un tiers de plus** par minute que la même joueuse titulaire, sur la même fenêtre de match.
+- Une remplaçante presse **un tiers de plus** par minute que la même joueuse titulaire, sur la même fenêtre de match,
+  et l’état du score ne l’explique pas (×1,33 aussi à état du score égal).
 
 ### Limites
 - Données d’événements : les courses sans ballon et l’intensité physique ne sont pas mesurées (SkillCorner, lui,
@@ -325,7 +372,8 @@ Serie A Women (130). Outfield players only; goalkeepers excluded.
 - Possession normalisation reranks about **one player in three** in pressures, in all four leagues, according to how
   dominant her team is; almost nothing in attack.
 - Opponent adjustment barely moves anyone, even in Serie A with its unbalanced schedule (end-of-season pools).
-- A substitute presses **a third more** per minute than the same player as a starter, over the same match window.
+- A substitute presses **a third more** per minute than the same player as a starter, over the same match window,
+  and the game state does not explain it (×1.33 at equal game state too).
 
 ### Limits
 - Event data: off-ball runs and physical intensity are not measured (SkillCorner works with tracking data).

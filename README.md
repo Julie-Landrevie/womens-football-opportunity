@@ -15,6 +15,7 @@ python src/build_player_match.py all data_raw data/processed     # étape 1
 python src/build_indicators.py all data_raw data/processed       # étape 2
 python src/analyze_rankings.py all data/processed outputs data_raw   # étape 3 (≈ 1 min par ligue)
 python src/compare_leagues.py data/processed outputs data_raw        # étape 4
+python src/score_state.py data/processed outputs data_raw            # état du score (≈ 35 s)
 python -m pytest tests
 streamlit run streamlit_app.py
 ```
@@ -97,12 +98,23 @@ Résumé : [`outputs/comparaison/resultats_etape4.md`](outputs/comparaison/resul
 3. **Entrer en jeu, à fenêtre égale** : on compare chaque joueuse à elle-même, entre ses entrées à partir de la 65e minute et ses matchs complets **sur la même fenêtre** (65e → fin). 200 joueuses des quatre ligues, au moins 3 matchs de chaque : pressions ×1,33 [IC 95 % 1,25-1,42], actions progressives ×1,25 [1,10-1,40], ballons gagnés ×1,09 [1,01-1,18], xG hors penalties ×1,48 [1,13-1,92], xA ×1,48 [1,05-2,09]. L'effet sur les pressions se retrouve dans chaque ligue (×1,22 à ×1,38) ; celui sur l'xG varie selon la ligue (nul en Frauen-Bundesliga et en Serie A). La part de possession de l'équipe ne change pas entre entrée et titularisation : ce n'est pas un effet de domination. Le par 90 d'une remplaçante surestime donc ce qu'elle ferait sur un match entier, surtout pour le pressing.
 4. **Hiérarchie des ligues** : passer du par 90 au par possession change peu l'ordre des ligues (xG : la WSL passe de 1re à 3e, la Serie A de 3e à 1re, sur des écarts faibles). Les percentiles « quatre ligues » ne corrigent pas le niveau de chaque championnat.
 
+## L'état du score explique-t-il l'effet « entrer en jeu » ?
+
+`src/score_state.py` reprend le test « même fenêtre » (mêmes 200 joueuses, fenêtre 65e → fin) et découpe chaque fenêtre selon l'état du score vu par l'équipe de la joueuse (menée, à égalité, devant), recalculé à chaque but, buts contre son camp compris. Un but compte dans l'état d'avant le but. Résultats dans `outputs/comparaison/etat_du_score.md` et `outputs/comparaison/tables/etat_du_score_*.csv`.
+
+1. **Les remplaçantes n'entrent pas plus souvent quand leur équipe est menée** : sur la fenêtre, les entrées tardives se jouent menées 37,6 % du temps, à égalité 19,8 %, devant 42,6 % ; les mêmes joueuses, quand elles jouent tout le match : 37,7 %, 20,0 %, 42,3 %.
+2. **À état du score égal, l'écart ne bouge pas** (standardisation directe : ce que la titulaire aurait produit avec la répartition du temps de la remplaçante) : pressions ×1,33 [IC 95 % 1,25-1,42], actions progressives ×1,24 [1,09-1,40], ballons gagnés ×1,09 [1,01-1,18], xG hors penalties ×1,47 [1,14-1,92], xA ×1,48 [1,08-2,03]. Les ratios bruts sont ceux de l'étape 4 (à 0,01 près).
+3. **Les pressions sont plus élevées en entrant dans les trois états** : menée ×1,36 [1,24-1,49], à égalité ×1,21 [1,05-1,39], devant ×1,35 [1,24-1,48]. Les ballons gagnés ne le sont nettement que quand l'équipe mène (×1,25 [1,12-1,40]).
+4. **Chez les titulaires, l'état du score pèse peu** sur la fenêtre (rapport à l'égalité) : pressions ×1,08 [0,99-1,18] quand l'équipe est menée, ×0,94 [0,85-1,04] quand elle mène ; actions progressives ×0,85 [0,72-1,00] quand elle est menée.
+
+Conclusion : ni la possession (étape 4) ni l'état du score n'expliquent l'effet « entrer en jeu ». Restent la fraîcheur et les consignes, que les données d'événements ne mesurent pas.
+
 ## Application
 
 `streamlit_app.py` (thème dans `.streamlit/config.toml`, charte : fond crème, vert d'eau, DM Serif Display et Lato).
 - **Classements** : choisir le championnat (ou les quatre), le poste, l'indicateur, deux versions et le seuil ; nuage « percentile avant / après », joueuses qui gagnent et perdent le plus de places, classement complet.
 - **Fiche joueuse** : percentiles des cinq indicateurs dans les deux versions.
-- **Entrer en jeu** : le test « même fenêtre », par championnat.
+- **Entrer en jeu** : le test « même fenêtre », par championnat, puis par état du score.
 - **Méthode et limites**.
 
 Déploiement sur Streamlit Community Cloud : fichier principal `streamlit_app.py`, dépendances dans `requirements.txt`. L'application ne lit que `data/processed/player_season_versions_all_2324.csv` et `outputs/comparaison/tables/` (versionnés) : aucun téléchargement nécessaire.
@@ -113,12 +125,12 @@ Déploiement sur Streamlit Community Cloud : fichier principal `streamlit_app.py
 python -m pytest tests
 ```
 
-12 tests sur données synthétiques (aucun téléchargement) : conversions d'horloge, temps de jeu à partir des événements (remplacement, expulsion), possession pendant la présence, événements administratifs exclus, actions progressives, règles des indicateurs (penalty exclu, xA, coups de pied arrêtés, récupérations ratées), facteur adversaire sans l'équipe de la joueuse, percentiles au sein du poste, corrélation de rang, choix des ligues, découpage en phases, lancement de l'application.
+14 tests sur données synthétiques (aucun téléchargement) : conversions d'horloge, temps de jeu à partir des événements (remplacement, expulsion), possession pendant la présence, événements administratifs exclus, actions progressives, règles des indicateurs (penalty exclu, xA, coups de pied arrêtés, récupérations ratées), facteur adversaire sans l'équipe de la joueuse, percentiles au sein du poste, corrélation de rang, choix des ligues, découpage en phases, état du score (découpage aux buts, but compté dans l'état d'avant), standardisation sur l'état du score, lancement de l'application.
 
 ## Limites
 - Données d'événements, pas de tracking : les opportunités sans ballon (appels, courses) et l'intensité physique ne sont pas mesurées.
 - Une saison par ligue : petits échantillons pour les joueuses peu utilisées.
 - Les ajustements sont des modèles : ils réduisent un biais, ils ne mesurent pas une « vraie » valeur.
-- L'effet « entrer en jeu » est mesuré, pas expliqué (fraîcheur, consignes, état du score).
+- L'effet « entrer en jeu » est mesuré, pas expliqué : la possession et l'état du score sont écartés, restent la fraîcheur et les consignes, que les données d'événements ne mesurent pas.
 
 Data: StatsBomb.

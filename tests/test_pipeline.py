@@ -170,3 +170,52 @@ def test_app_runs_without_error():
     at.sidebar.selectbox[3].set_value("total").run()
     at.sidebar.radio[0].set_value("eligible_900").run()
     assert not at.exception
+
+
+def test_score_state_segments_and_counts():
+    """Fenêtre 65e → fin : le but de la 70e compte dans l'état d'avant (égalité)."""
+    import score_state as ss
+    events = [
+        ev(0, "Starting XI", 1, "00:00:00.000", HOME, 1, HOME),
+        ev(1, "Starting XI", 1, "00:00:00.000", AWAY, 1, HOME),
+        ev(2, "Half End", 1, "00:45:00.000", HOME, 1, HOME),
+        ev(3, "Pressure", 2, "00:21:00.000", HOME, 2, AWAY, player=13, minute=66),
+        ev(4, "Shot", 2, "00:25:00.000", HOME, 3, HOME, player=13, minute=70,
+           shot={"type": {"name": "Open Play"}, "outcome": {"name": "Goal"}, "statsbomb_xg": 0.3}),
+        ev(5, "Pressure", 2, "00:35:00.000", HOME, 4, AWAY, player=13, minute=80),
+        ev(6, "Pressure", 2, "00:36:00.000", HOME, 4, AWAY, player=14, minute=81),
+        ev(7, "Half End", 2, "00:45:00.000", HOME, 4, AWAY),
+    ]
+    g = pd.DataFrame({"player_id": [13, 14], "starter": [True, False], "team_id": [HOME, HOME],
+                      "match_seconds": [5400.0, 5400.0], "seconds_played": [5400.0, 900.0]})
+    rows = pd.DataFrame(ss.match_rows("wsl", 1, g, events))
+    s13 = rows[rows.player_id == 13].set_index("etat")
+    assert s13.loc["egalite", "secondes"] == 300 and s13.loc["devant", "secondes"] == 1200
+    assert s13.loc["egalite", "pressures"] == 1 and s13.loc["egalite", "npxg"] == pytest.approx(0.3)
+    assert s13.loc["devant", "pressures"] == 1 and s13.loc["devant", "npxg"] == 0
+    s14 = rows[rows.player_id == 14]
+    assert list(s14.etat) == ["devant"] and s14.secondes.iloc[0] == 900 and s14.pressures.iloc[0] == 1
+    # côté adverse, le même but fait passer l'état à « menée »
+    assert ss.segments(ss.goal_times(events, 2700.0), [HOME, AWAY], 3900, 5400)[1]["state"][AWAY] == "menee"
+
+
+def test_standardised_ratio():
+    """Standardisation directe : égale au ratio brut quand les répartitions sont les mêmes,
+    et retrouve l'effet propre quand elles diffèrent."""
+    import numpy as np
+    import score_state as ss
+    k, n = ss.COLS.index("pressures"), len(ss.COLS)
+    arr = np.zeros((1, 2, 3, n))
+    # titulaires : 10 par 1000 s quand menée, 5 ailleurs ; 1000 s dans chaque état
+    arr[0, 1, :, -1] = 1000
+    arr[0, 1, :, k] = [10, 5, 5]
+    # entrantes : deux fois plus dans chaque état, mais surtout quand l'équipe est menée
+    arr[0, 0, :, -1] = [3000, 500, 500]
+    arr[0, 0, :, k] = [60, 5, 5]
+    T = arr.sum(axis=0)
+    assert ss.std_ratio(T, "pressures") == pytest.approx(2.0)
+    assert ss.crude_ratio(T, "pressures") > 2.0       # le brut mélange effet et état du score
+    arr[0, 0, :, -1] = 1000
+    arr[0, 0, :, k] = [20, 10, 10]
+    T = arr.sum(axis=0)
+    assert ss.std_ratio(T, "pressures") == pytest.approx(ss.crude_ratio(T, "pressures"))
